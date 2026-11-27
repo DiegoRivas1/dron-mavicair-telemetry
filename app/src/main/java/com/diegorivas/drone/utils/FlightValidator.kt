@@ -15,7 +15,7 @@ object FlightValidator {
     const val MIN_BATTERY_FOR_MISSION = 30
     const val MIN_SATELLITES = 8
     const val MIN_GPS_LEVEL = 3          // GPSSignalLevel 0..5
-    const val MAX_ROUTE_RADIUS_M = 100.0 // distancia máx. de cualquier punto al dron
+    const val MAX_ROUTE_RADIUS_M = 130.0 // distancia máx. de cualquier punto al dron
     const val MAX_SEGMENT_M = 100.0
     const val MIN_SEGMENT_M = 0.6        // WaypointMission exige > 0.5 m entre puntos
     const val MIN_ALTITUDE_M = 1.5f
