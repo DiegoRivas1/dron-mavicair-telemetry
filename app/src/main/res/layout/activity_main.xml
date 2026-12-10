@@ -151,6 +151,13 @@
                 android:enabled="false"
                 android:text="8. GPS RECTÁNGULO (5 × 2 m)" />
 
+            <Button
+                android:id="@+id/probeAxesButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="9. PRUEBA DE EJES GPS (~2 m N y E)" />
+
             <!-- ===== WAYPOINT MISSION ===== -->
             <TextView
                 android:layout_width="match_parent"

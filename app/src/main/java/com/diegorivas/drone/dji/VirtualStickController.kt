@@ -57,6 +57,7 @@ class VirtualStickController(
     private var sender: Runnable? = null
     private var gpsLoop: Runnable? = null
     private var groundFrame = false
+    private var probeRunning = false
 
     init {
         // FlightControllerManager apaga Virtual Stick antes de despegar/aterrizar.
@@ -231,9 +232,70 @@ class VirtualStickController(
 
     /** STOP / HOVER: corta todo y manda 0 cinco veces (como emergencyStop anterior). */
     fun hover() {
+        probeRunning = false
         stopMovement()
         repeat(5) { i -> main.postDelayed({ sendOnce(0f, 0f) }, i * 100L) }
         if (groundFrame) main.postDelayed({ configure(ground = false) }, 600L)
+    }
+
+    /**
+     * PRUEBA DE EJES (GROUND): manda velocidad hacia el "Norte" y luego hacia el "Este" y mide
+     * cuánto se movió el dron realmente según su GPS. Decide si VELOCITY_AXES_SWAPPED es correcto.
+     * No cambia ningún ajuste por sí sola: solo informa en onDone.
+     */
+    fun probeGroundAxes(speed: Float, durationMs: Long, onDone: (String) -> Unit) {
+        if (!isEnabled) return onDone("Virtual Stick no activo")
+        if (!telemetry().hasValidPosition) return onDone("Sin posición GPS válida")
+        stopMovement()
+        configure(ground = true)
+        probeRunning = true
+
+        fun phase(north: Float, east: Float, next: (Double, Double) -> Unit) {
+            val s0 = telemetry()
+            val sLat = s0.latitude ?: return onDone("Sin posición GPS válida")
+            val sLon = s0.longitude ?: return onDone("Sin posición GPS válida")
+            isMoving = true
+            forwardCmd = north
+            rightCmd = east
+            startSender()
+            val end = Runnable {
+                stopMovement()
+                sendOnce(0f, 0f)
+                // Esperar a que el dron frene antes de medir.
+                main.postDelayed({
+                    if (!probeRunning) return@postDelayed
+                    val e = telemetry()
+                    val (dn, de) = GeoUtils.offsetNorthEastMeters(
+                        sLat, sLon, e.latitude ?: sLat, e.longitude ?: sLon
+                    )
+                    next(dn, de)
+                }, 2000L)
+            }
+            moveEndRunnable = end
+            main.postDelayed(end, durationMs)
+        }
+
+        phase(speed, 0f) { n1, e1 ->
+            phase(0f, speed) { n2, e2 ->
+                probeRunning = false
+                repeat(5) { i -> main.postDelayed({ sendOnce(0f, 0f) }, i * 100L) }
+                main.postDelayed({ configure(ground = false) }, 600L)
+                val min = 0.5
+                val verdict = when {
+                    n1 > min && Math.abs(e1) < n1 / 2 && e2 > min && Math.abs(n2) < e2 / 2 ->
+                        "EJES CORRECTOS (Norte=pitch, Este=roll). VELOCITY_AXES_SWAPPED debe quedar en false."
+                    e1 > min && Math.abs(n1) < e1 / 2 && n2 > min && Math.abs(e2) < n2 / 2 ->
+                        "EJES CRUZADOS. Pon VELOCITY_AXES_SWAPPED = true."
+                    n1 < -min || e2 < -min || e1 < -min || n2 < -min ->
+                        "Algún eje salió INVERTIDO (negativo). Revisa los números."
+                    else -> "NO CONCLUYENTE (movimiento muy pequeño o mezclado). Repite con más espacio."
+                }
+                val msg = "Mandé NORTE: dN=${"%.1f".format(n1)} dE=${"%.1f".format(e1)} m | " +
+                        "Mandé ESTE: dN=${"%.1f".format(n2)} dE=${"%.1f".format(e2)} m\n$verdict"
+                onLog('I', "PROBE_AXES: $msg")
+                onDone(msg)
+            }
+        }
     }
 
     // =========================================================

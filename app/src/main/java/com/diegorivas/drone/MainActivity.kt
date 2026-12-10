@@ -111,6 +111,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
     private lateinit var testOneMeterButton: Button
     private lateinit var gpsOutAndBackButton: Button
     private lateinit var gpsRectangleButton: Button
+    private lateinit var probeAxesButton: Button
     private lateinit var emergencyStopButton: Button
     private lateinit var landingButton: Button
     private lateinit var recButton: Button
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         testOneMeterButton = findViewById(R.id.testOneMeterButton)
         gpsOutAndBackButton = findViewById(R.id.gpsOutAndBackButton)
         gpsRectangleButton = findViewById(R.id.gpsRectangleButton)
+        probeAxesButton = findViewById(R.id.probeAxesButton)
         emergencyStopButton = findViewById(R.id.emergencyStopButton)
         landingButton = findViewById(R.id.landingButton)
         recButton = findViewById(R.id.recButton)
@@ -260,6 +262,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         testOneMeterButton.setOnClickListener { startOneMeterTest() }
         gpsOutAndBackButton.setOnClickListener { startGpsOutAndBack() }
         gpsRectangleButton.setOnClickListener { startGpsRectangle() }
+        probeAxesButton.setOnClickListener { startAxesProbe() }
         emergencyStopButton.setOnClickListener { emergencyStop() }
         landingButton.setOnClickListener { startLanding() }
         recButton.setOnClickListener { toggleRecording() }
@@ -493,6 +496,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         returnButton.isEnabled = flying && !busy && !wpActive && forwardTestCompleted
         gpsOutAndBackButton.isEnabled = flying && !busy && !wpActive
         gpsRectangleButton.isEnabled = flying && !busy && !wpActive
+        probeAxesButton.isEnabled = flying && !busy && !wpActive
 
         landingButton.isEnabled = (flying || t.areMotorsOn) && !flight.landingRunning
 
@@ -859,6 +863,31 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
                     flightHandler.postDelayed({ gpsRectangleLeg(corners, index + 1) }, 1500L)
                 }
             })
+    }
+
+    // =========================================================
+    // PRUEBA DE EJES GPS: ¿Norte/Este del Virtual Stick son los que esperamos?
+    // =========================================================
+
+    private fun startAxesProbe() {
+        if (!canMoveByTime("AXES_PROBE")) return
+        FlightValidator.gpsReady(t)?.let {
+            showStatus("PRUEBA DE EJES BLOQUEADA\n\n$it")
+            logW("AXES_PROBE bloqueado: $it")
+            return
+        }
+        withVirtualStick {
+            gpsNavRunning = true
+            event("AXES_PROBE_START", "0.8 m/s durante 3 s al Norte y luego al Este")
+            showStatus("PRUEBA DE EJES\n\nNorte 3 s, pausa, Este 3 s (~2 m cada uno).\nSTOP / HOVER para cortar.")
+            refreshButtons()
+            virtualStick.probeGroundAxes(0.8f, 3000L) { msg ->
+                gpsNavRunning = false
+                event("AXES_PROBE_RESULT", msg.replace("\n", " "))
+                showStatus("PRUEBA DE EJES\n\n$msg\n\nDron en hover.")
+                refreshButtons()
+            }
+        }
     }
 
     // =========================================================
