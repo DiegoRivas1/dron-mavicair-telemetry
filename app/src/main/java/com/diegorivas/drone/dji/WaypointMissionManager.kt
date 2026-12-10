@@ -54,6 +54,33 @@ class WaypointMissionManager(
     val isExecuting: Boolean
         get() = state == WaypointMissionState.EXECUTING || state == WaypointMissionState.EXECUTION_PAUSED
 
+    // Diagnóstico: registra cada cambio de estado/punto de la ejecución y avisa si el dron
+    // se queda en INITIALIZING (ir al primer punto) demasiado tiempo.
+    private var lastExecState: String? = null
+    private var lastTarget = -1
+    private var lastReached = false
+    private var execStateSinceMs = 0L
+    private var stallWarned = false
+
+    private fun logExecutionChange(state: String?, target: Int, reached: Boolean) {
+        val now = System.currentTimeMillis()
+        if (state != lastExecState || target != lastTarget || reached != lastReached) {
+            onLog('I', "WAYPOINT estado=$state punto=${target + 1}${if (reached) " alcanzado" else ""}")
+            lastExecState = state
+            lastTarget = target
+            lastReached = reached
+            execStateSinceMs = now
+            stallWarned = false
+        } else if (state == "INITIALIZING" && !stallWarned && now - execStateSinceMs > STALL_WARN_MS) {
+            stallWarned = true
+            onLog('W', "WAYPOINT lleva más de ${STALL_WARN_MS / 1000} s en INITIALIZING sin llegar al punto 1")
+        }
+    }
+
+    private companion object {
+        const val STALL_WARN_MS = 30_000L
+    }
+
     private val listener = object : WaypointMissionOperatorListener {
         override fun onDownloadUpdate(event: WaypointMissionDownloadEvent) {}
 
@@ -78,6 +105,7 @@ class WaypointMissionManager(
         override fun onExecutionUpdate(event: WaypointMissionExecutionEvent) {
             val p = event.progress ?: return
             main.post {
+                logExecutionChange(p.executeState?.name, p.targetWaypointIndex, p.isWaypointReached)
                 onStatus(
                     "MISIÓN EN CURSO\n\nHacia punto ${p.targetWaypointIndex + 1}/${p.totalWaypointCount}" +
                             (if (p.isWaypointReached) " (alcanzado)" else "") +
