@@ -63,6 +63,21 @@ object GeoUtils {
         return north to east
     }
 
+    /**
+     * Rectángulo que parte de (lat, lon): avanza [lengthM] hacia [headingDeg], luego [widthM]
+     * a la derecha, vuelve [lengthM] y cierra en el origen. Devuelve los 4 destinos en orden:
+     * B (adelante), C (adelante + derecha), D (derecha) y A (origen).
+     */
+    fun rectangleCorners(
+        lat: Double, lon: Double, headingDeg: Double, lengthM: Double, widthM: Double
+    ): List<Pair<Double, Double>> {
+        val right = headingDeg + 90.0
+        val b = destination(lat, lon, headingDeg, lengthM)
+        val c = destination(b.first, b.second, right, widthM)
+        val d = destination(lat, lon, right, widthM)
+        return listOf(b, c, d, lat to lon)
+    }
+
     /** ¿Llegó al punto según la tolerancia en metros? */
     fun hasArrived(
         currentLat: Double, currentLon: Double,

@@ -72,4 +72,18 @@ class GeoUtilsTest {
         val tooHigh = good.copy(points = good.points.map { it.copy(altitudeMeters = 120f) })
         assertNotNull(FlightValidator.validateRoute(tooHigh))
     }
+
+    @Test
+    fun rectangleHasExpectedSidesAndDiagonal() {
+        for (heading in listOf(0.0, 37.0, 90.0, 215.0)) {
+            val (b, c, d, a) = GeoUtils.rectangleCorners(lat0, lon0, heading, 5.0, 2.0)
+            assertEquals(5.0, GeoUtils.distanceMeters(lat0, lon0, b.first, b.second), 0.02)
+            assertEquals(2.0, GeoUtils.distanceMeters(b.first, b.second, c.first, c.second), 0.02)
+            assertEquals(5.0, GeoUtils.distanceMeters(c.first, c.second, d.first, d.second), 0.02)
+            assertEquals(2.0, GeoUtils.distanceMeters(d.first, d.second, lat0, lon0), 0.02)
+            assertEquals(0.0, GeoUtils.distanceMeters(a.first, a.second, lat0, lon0), 0.001)
+            // diagonal de un rectángulo 5 x 2 = raíz(29)
+            assertEquals(Math.sqrt(29.0), GeoUtils.distanceMeters(lat0, lon0, c.first, c.second), 0.03)
+        }
+    }
 }

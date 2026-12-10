@@ -35,6 +35,7 @@ import com.diegorivas.drone.network.RecorridoClient
 import com.diegorivas.drone.network.VideoStreamClient
 import com.diegorivas.drone.recording.TramoRecorder
 import com.diegorivas.drone.utils.FlightValidator
+import com.diegorivas.drone.utils.GeoUtils
 import dji.common.mission.waypoint.WaypointMissionState
 import java.io.File
 import java.text.SimpleDateFormat
@@ -85,6 +86,9 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
 
         // Navegación GPS con Virtual Stick (botón 7)
         private const val GPS_TEST_DISTANCE_M = 3.0
+        // Rectángulo con Virtual Stick (botón 8)
+        private const val RECT_LENGTH_M = 5.0
+        private const val RECT_WIDTH_M = 2.0
         // Waypoint de prueba
         private const val WP_TEST_DISTANCE_M = 5.0
         private const val WP_TEST_ALTITUDE_M = 3.0f
@@ -106,6 +110,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
     private lateinit var returnButton: Button
     private lateinit var testOneMeterButton: Button
     private lateinit var gpsOutAndBackButton: Button
+    private lateinit var gpsRectangleButton: Button
     private lateinit var emergencyStopButton: Button
     private lateinit var landingButton: Button
     private lateinit var recButton: Button
@@ -192,6 +197,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         returnButton = findViewById(R.id.returnButton)
         testOneMeterButton = findViewById(R.id.testOneMeterButton)
         gpsOutAndBackButton = findViewById(R.id.gpsOutAndBackButton)
+        gpsRectangleButton = findViewById(R.id.gpsRectangleButton)
         emergencyStopButton = findViewById(R.id.emergencyStopButton)
         landingButton = findViewById(R.id.landingButton)
         recButton = findViewById(R.id.recButton)
@@ -253,6 +259,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         returnButton.setOnClickListener { returnLastForwardMovement() }
         testOneMeterButton.setOnClickListener { startOneMeterTest() }
         gpsOutAndBackButton.setOnClickListener { startGpsOutAndBack() }
+        gpsRectangleButton.setOnClickListener { startGpsRectangle() }
         emergencyStopButton.setOnClickListener { emergencyStop() }
         landingButton.setOnClickListener { startLanding() }
         recButton.setOnClickListener { toggleRecording() }
@@ -485,6 +492,7 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
         testOneMeterButton.isEnabled = flying && !busy && !wpActive
         returnButton.isEnabled = flying && !busy && !wpActive && forwardTestCompleted
         gpsOutAndBackButton.isEnabled = flying && !busy && !wpActive
+        gpsRectangleButton.isEnabled = flying && !busy && !wpActive
 
         landingButton.isEnabled = (flying || t.areMotorsOn) && !flight.landingRunning
 
@@ -802,6 +810,54 @@ class MainActivity : AppCompatActivity(), DjiConnectionManager.Listener {
                     else "REGRESO INTERRUMPIDO\n\n$msg\nDron en hover."
                 )
                 refreshButtons()
+            })
+    }
+
+    // =========================================================
+    // GPS RECTÁNGULO 5 x 2 m CON VIRTUAL STICK (A → B → C → D → A)
+    // =========================================================
+
+    private fun startGpsRectangle() {
+        if (!canMoveByTime("GPS_RECT")) return
+        FlightValidator.gpsReady(t)?.let {
+            showStatus("RECTÁNGULO BLOQUEADO\n\n$it")
+            logW("GPS_RECT bloqueado: $it")
+            return
+        }
+        val aLat = t.latitude!!
+        val aLon = t.longitude!!
+        val corners = GeoUtils.rectangleCorners(aLat, aLon, (t.heading ?: 0f).toDouble(), RECT_LENGTH_M, RECT_WIDTH_M)
+        withVirtualStick {
+            gpsNavRunning = true
+            event("GPS_RECT_START", "A=($aLat,$aLon) ${RECT_LENGTH_M}x$RECT_WIDTH_M m, rumbo ${t.heading}")
+            logI("GPS_RECT_START: ${RECT_LENGTH_M}x$RECT_WIDTH_M m, rumbo ${t.heading}")
+            refreshButtons()
+            gpsRectangleLeg(corners, 0)
+        }
+    }
+
+    private fun gpsRectangleLeg(corners: List<Pair<Double, Double>>, index: Int) {
+        if (!gpsNavRunning) return
+        val names = listOf("B", "C", "D", "A")
+        // Lados de 2 m: con la tolerancia por defecto (1 m) daría por llegado el punto a mitad de lado.
+        val params = VirtualStickController.GoToParams(toleranceM = 0.8)
+        val (lat, lon) = corners[index]
+        virtualStick.goTo(lat, lon, params,
+            onProgress = { d -> showStatus("RECTÁNGULO\n\nHacia ${names[index]} (${index + 1}/4): ${"%.1f".format(d)} m") },
+            onDone = { ok, msg ->
+                event(if (ok) "GPS_RECT_${names[index]}" else "GPS_RECT_ABORTED", msg)
+                if (!ok) {
+                    gpsNavRunning = false
+                    showStatus("RECTÁNGULO INTERRUMPIDO\n\n$msg\n\nDron en hover.")
+                    refreshButtons()
+                } else if (index == corners.lastIndex) {
+                    gpsNavRunning = false
+                    event("GPS_RECT_FINISHED", msg)
+                    showStatus("RECTÁNGULO FINALIZADO\n\n$msg\nDron en hover.")
+                    refreshButtons()
+                } else {
+                    flightHandler.postDelayed({ gpsRectangleLeg(corners, index + 1) }, 1500L)
+                }
             })
     }
 

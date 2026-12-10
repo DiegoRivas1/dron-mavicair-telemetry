@@ -144,6 +144,13 @@
                 android:enabled="false"
                 android:text="7. GPS A → B → A (3 m)" />
 
+            <Button
+                android:id="@+id/gpsRectangleButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="8. GPS RECTÁNGULO (5 × 2 m)" />
+
             <!-- ===== WAYPOINT MISSION ===== -->
             <TextView
                 android:layout_width="match_parent"
